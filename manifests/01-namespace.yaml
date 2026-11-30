@@ -1,0 +1,5 @@
+# Namespace for all project resources.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${NAMESPACE}

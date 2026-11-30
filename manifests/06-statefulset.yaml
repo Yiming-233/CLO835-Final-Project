@@ -1,8 +1,4 @@
-########################################################
-# Tasks 2 and 6 - MySQL StatefulSet and PVCs
-# Task 3 - Generate per-Pod MySQL configuration
-# Task 4 - Clone data and configure asynchronous replication
-########################################################
+# Three MySQL Pods, each with its own persistent storage.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -10,7 +6,7 @@ metadata:
   namespace: ${NAMESPACE}
 spec:
   selector:
-    matchLabels: 
+    matchLabels:
       app: mysql
       app.kubernetes.io/name: mysql
   serviceName: mysql-h
@@ -21,41 +17,32 @@ spec:
         app: mysql
         app.kubernetes.io/name: mysql
     spec:
-      # Init containers finish in order before regular containers start.
+      # Prepare configuration and the initial dump before regular containers start.
       initContainers:
-      # Tutorial pattern: derive server-id and copy the initial role config.
       - name: init-mysql
         image: mysql:8.0
         command:
         - bash
         - "-c"
         - |
-          set -eu
+          set -ex
 
-          # Generate mysql server-id from pod ordinal index.
+          # Generate a unique MySQL server ID from the Pod ordinal.
           [[ $HOSTNAME =~ -([0-9]+)$ ]] || exit 1
           ordinal=${BASH_REMATCH[1]}
           echo "[mysqld]" > /mnt/conf.d/server-id.cnf
 
-          # Add an offset to avoid reserved server-id=0 value.
           echo "server-id=$((100 + $ordinal))" >> /mnt/conf.d/server-id.cnf
 
-          # Copy appropriate conf.d files from config-map to emptyDir.
+          # Select the initial configuration; failover is handled separately.
           if [[ $ordinal -eq 0 ]]; then
             cp /mnt/config-map/primary.cnf /mnt/conf.d/
           else
             cp /mnt/config-map/replica.cnf /mnt/conf.d/
           fi
-        volumeMounts:
-        - name: conf
-          mountPath: /mnt/conf.d
-        - name: config-map
-          mountPath: /mnt/config-map
-          
-      # Project adaptation: prepare a SQL dump instead of XtraBackup files.
-      - name: clone-mysql
-        image: mysql:8.0
-        command: ["bash", "/mnt/config-map/clone.sh"]
+
+          # Prepare clone.sql after the configuration is ready.
+          bash /mnt/config-map/clone.sh
         env:
         - name: REPLICATION_PASSWORD
           valueFrom:
@@ -63,14 +50,16 @@ spec:
               name: ${SECRET_NAME}
               key: replication-password
         volumeMounts:
-        - name: config-map
-          mountPath: /mnt/config-map
-        # Only inspect existing data here; the main container imports the dump.
         - name: data
           mountPath: /var/lib/mysql
         - name: clone
           mountPath: /clone
+        - name: conf
+          mountPath: /mnt/conf.d
+        - name: config-map
+          mountPath: /mnt/config-map
 
+      # Run the database and the replication setup helper.
       containers:
       - name: mysql
         image: mysql:8.0
@@ -93,11 +82,15 @@ spec:
           mountPath: /var/lib/mysql
         - name: conf
           mountPath: /etc/mysql/conf.d
+        - name: config-map
+          # Create the local repl account before importing the dump.
+          mountPath: /docker-entrypoint-initdb.d/00-init-users.sh
+          subPath: 00-init-users.sh
         - name: clone
+          # The MySQL image imports this file only for a new database.
           mountPath: /docker-entrypoint-initdb.d/10-clone.sql
           subPath: clone.sql
-        # TCP SELECT confirms the regular server is ready (tutorial pattern).
-        # It does not by itself verify replication health.
+        # Check TCP queries; this does not check replication health.
         readinessProbe:
           exec:
             command: ["bash", "-c", 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1"']
@@ -105,7 +98,7 @@ spec:
           periodSeconds: 2
           timeoutSeconds: 3
 
-      # Regular helper: wait for MySQL, configure replication, then stay alive.
+      # Wait for local MySQL, configure replication once, then stay alive.
       - name: replication
         image: mysql:8.0
         command: ["bash", "/mnt/config-map/replica.sh"]
@@ -127,6 +120,7 @@ spec:
           mountPath: /mnt/config-map
         - name: clone
           mountPath: /clone
+      # Temporary volumes are shared only by containers in this Pod.
       volumes:
       - name: conf
         emptyDir: {}
@@ -135,13 +129,13 @@ spec:
           name: mysql-config
       - name: clone
         emptyDir: {}
-  # Week10 pattern: data-mysql-0/1/2 PVCs survive deletion of their Pods.
+  # Create one persistent data claim per Pod.
   volumeClaimTemplates:
   - metadata:
       name: data
     spec:
       accessModes: [ReadWriteOnce]
       storageClassName: standard
-      resources: 
-        requests: 
+      resources:
+        requests:
           storage: 1Gi
