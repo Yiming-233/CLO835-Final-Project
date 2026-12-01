@@ -1,4 +1,4 @@
-# Stable DNS names for individual MySQL Pods.
+# Stable DNS names for individual MySQL Pods
 apiVersion: v1
 kind: Service
 metadata:

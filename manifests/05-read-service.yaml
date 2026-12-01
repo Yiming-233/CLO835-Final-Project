@@ -1,4 +1,4 @@
-# Shared read endpoint; this Service does not enforce read-only SQL.
+# Shared read endpoint; this Service does not enforce read-only SQL
 apiVersion: v1
 kind: Service
 metadata:

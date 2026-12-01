@@ -1,4 +1,4 @@
-# Three MySQL Pods, each with its own persistent storage.
+# Three MySQL Pods, each with its own persistent storage
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -17,7 +17,7 @@ spec:
         app: mysql
         app.kubernetes.io/name: mysql
     spec:
-      # Prepare configuration and the initial dump before regular containers start.
+      # Prepare configuration and the initial dump before regular containers start
       initContainers:
       - name: init-mysql
         image: mysql:8.0
@@ -26,23 +26,22 @@ spec:
         - "-c"
         - |
           set -ex
-
-          # Generate a unique MySQL server ID from the Pod ordinal.
-          [[ $HOSTNAME =~ -([0-9]+)$ ]] || exit 1
+          # Generate a unique MySQL server ID from the Pod ordinal and store in /mnt/conf.d/server-id.cnf
+          [[ $HOSTNAME =~ -([0-9]+)$ ]]
           ordinal=${BASH_REMATCH[1]}
           echo "[mysqld]" > /mnt/conf.d/server-id.cnf
-
           echo "server-id=$((100 + $ordinal))" >> /mnt/conf.d/server-id.cnf
 
-          # Select the initial configuration; failover is handled separately.
+          # Create the file required by the MySQL container's mount
+          touch /clone/clone.sql
+
+          # Select the initial configuration and clone only replicas
           if [[ $ordinal -eq 0 ]]; then
             cp /mnt/config-map/primary.cnf /mnt/conf.d/
           else
             cp /mnt/config-map/replica.cnf /mnt/conf.d/
+            bash /mnt/config-map/clone.sh
           fi
-
-          # Prepare clone.sql after the configuration is ready.
-          bash /mnt/config-map/clone.sh
         env:
         - name: REPLICATION_PASSWORD
           valueFrom:
@@ -51,15 +50,19 @@ spec:
               key: replication-password
         volumeMounts:
         - name: data
+          # Mount the database storage
           mountPath: /var/lib/mysql
         - name: clone
+          # Mount the directory for the initial SQL snapshot
           mountPath: /clone
         - name: conf
+          # Mount the directory for this Pod's generated configuration
           mountPath: /mnt/conf.d
         - name: config-map
+          # Read configuration files and scripts from the ConfigMap
           mountPath: /mnt/config-map
 
-      # Run the database and the replication setup helper.
+      # Run the database and the replication setup helper
       containers:
       - name: mysql
         image: mysql:8.0
@@ -77,20 +80,29 @@ spec:
         ports:
         - name: mysql
           containerPort: 3306
+        lifecycle:
+          postStart:
+            exec:
+              # Run replication setup alongside the default MySQL startup
+              command: ["bash", "/mnt/config-map/replica.sh"]
         volumeMounts:
         - name: data
+          # Mount the database storage
           mountPath: /var/lib/mysql
+        - name: clone
+          # Mount the directory for the initial SQL snapshot
+          mountPath: /clone
         - name: conf
+          # Read this Pod's server ID and MySQL configuration
           mountPath: /etc/mysql/conf.d
         - name: config-map
-          # Create the local repl account before importing the dump.
+          # Read configuration files and scripts from the ConfigMap
+          mountPath: /mnt/config-map
+        - name: config-map
+          # Run the user setup script during first initialization
           mountPath: /docker-entrypoint-initdb.d/00-init-users.sh
           subPath: 00-init-users.sh
-        - name: clone
-          # The MySQL image imports this file only for a new database.
-          mountPath: /docker-entrypoint-initdb.d/10-clone.sql
-          subPath: clone.sql
-        # Check TCP queries; this does not check replication health.
+        # Check TCP queries to see if database up and running
         readinessProbe:
           exec:
             command: ["bash", "-c", 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1"']
@@ -98,37 +110,18 @@ spec:
           periodSeconds: 2
           timeoutSeconds: 3
 
-      # Wait for local MySQL, configure replication once, then stay alive.
-      - name: replication
-        image: mysql:8.0
-        command: ["bash", "/mnt/config-map/replica.sh"]
-        env:
-        - name: MYSQL_ROOT_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: ${SECRET_NAME}
-              key: root-password
-        - name: REPLICATION_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: ${SECRET_NAME}
-              key: replication-password
-        volumeMounts:
-        - name: data
-          mountPath: /var/lib/mysql
-        - name: config-map
-          mountPath: /mnt/config-map
-        - name: clone
-          mountPath: /clone
-      # Temporary volumes are shared only by containers in this Pod.
+      # Volumes used by containers in this Pod
       volumes:
+      - name: clone
+        # Store the initial SQL snapshot from mysql-0
+        emptyDir: {}
       - name: conf
+        # Store this Pod's server ID and selected MySQL configuration
         emptyDir: {}
       - name: config-map
+        # Read data from mysql-config to create cnf and sh files as templetes and scripts
         configMap:
           name: mysql-config
-      - name: clone
-        emptyDir: {}
   # Create one persistent data claim per Pod.
   volumeClaimTemplates:
   - metadata:
