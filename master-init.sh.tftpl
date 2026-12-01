@@ -1,38 +1,25 @@
 #!/bin/bash
-########################################################
-# CLO835 Final Project - EC2 Host Preparation
-# Prerequisite for Task 10 - Bootstrap Deployment
-# Executed by Terraform through EC2 user_data as root
-########################################################
+# Prepare the EC2 host; Terraform runs this as root
 set -euxo pipefail
-# Avoid interactive package-install questions in EC2 user_data.
+# Install packages without interactive prompts
 export DEBIAN_FRONTEND=noninteractive
 
-########################################################
 # Install Docker and supporting tools
-########################################################
 apt-get update -y
 apt-get install -y docker.io curl ca-certificates git openssl gpg
 
-# Start Docker now and at future boots.
+# Start Docker now and on later boots
 systemctl enable --now docker
-# Allow ubuntu to use Docker after a new login.
+# Docker group access takes effect after a new login
 usermod -aG docker ubuntu
 
-########################################################
-# Install kind
-########################################################
-# For AMD64 / x86_64
+# Install kind for the host architecture
 [ $(uname -m) = x86_64 ] && curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
-# For ARM64
 [ $(uname -m) = aarch64 ] && curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-arm64
 chmod +x ./kind
 mv ./kind /usr/local/bin/kind
 
-########################################################
-# Install kubectl
-########################################################
-# Install kubectl from the Kubernetes v1.35 package repository.
+# Install kubectl from the Kubernetes v1.35 repository
 mkdir -p /etc/apt/keyrings
 curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.35/deb/Release.key \
   | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
@@ -42,9 +29,7 @@ apt-get update -y
 apt-get install -y kubectl
 apt-mark hold kubectl
 
-########################################################
-# Check installed tools
-########################################################
+# Display the installed tool versions
 docker --version
 kind version
 kubectl version --client

@@ -1,9 +1,9 @@
+# Create one EC2 host for the kind cluster
 provider "aws" {
   region = "us-east-1"
 }
 
-# Latest Ubuntu 26.04 LTS (Resolute Raccoon), x86_64, from Canonical.
-# Ubuntu EC2 host for Docker, kind and kubectl.
+# Find the Canonical Ubuntu image
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
@@ -18,7 +18,7 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-# Default VPC + one subnet. The Learner Lab does not permit a new VPC.
+# Use an existing default VPC and subnet
 data "aws_vpc" "default" {
   default = true
 }
@@ -35,8 +35,7 @@ data "aws_subnet" "each" {
   id       = each.value
 }
 
-# Not every zone offers every instance type. us-east-1e offers neither
-# m5.large nor r5.large, so a fixed subnet choice can fail at launch.
+# Choose a subnet whose zone offers the selected instance type
 data "aws_ec2_instance_type_offerings" "for_type" {
   location_type = "availability-zone"
 
@@ -47,8 +46,6 @@ data "aws_ec2_instance_type_offerings" "for_type" {
 }
 
 locals {
-  # m5.large: 2 vCPU / 8 GB. The Learner Lab blocks xlarge and larger, and it
-  # stops newer generations such as r6i a few seconds after launch.
   instance_type = "m5.large"
 
   good_zones = toset(data.aws_ec2_instance_type_offerings.for_type.locations)
@@ -59,9 +56,7 @@ locals {
   ])[0]
 }
 
-########################################################
-# Security group
-########################################################
+# Create the host security group and traffic rules
 resource "aws_security_group" "vm" {
   name        = "clo835-project-101753267"
   description = "CLO835 Project EC2 Host"
@@ -87,11 +82,7 @@ resource "aws_security_group_rule" "egress" {
   cidr_blocks       = ["0.0.0.0/0"]
 }
 
-########################################################
-# EC2 Host - Prerequisite for Task 10
-# Create one EC2 instance to host the kind cluster.
-# master-init.sh.tftpl installs Docker, kind and kubectl.
-########################################################
+# Create the EC2 host and run the preparation template at boot
 resource "aws_instance" "vm" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = local.instance_type
