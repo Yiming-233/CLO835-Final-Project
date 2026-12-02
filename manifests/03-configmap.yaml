@@ -19,7 +19,7 @@ data:
   # Run before clone.sql when MySQL initializes an empty data directory
   00-init-users.sh: |
     #!/bin/bash
-    set -eu
+    set -e
 
     mysql -uroot -p"$MYSQL_ROOT_PASSWORD" <<SQL
     CREATE DATABASE IF NOT EXISTS clo835;
