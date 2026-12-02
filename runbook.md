@@ -37,7 +37,7 @@ Download the repository and verify its commit:
 ```bash
 git clone https://github.com/Yiming-233/CLO835-Final-Project.git
 cd CLO835-Final-Project
-git log -1 --oneline
+git log -1 
 ```
 
 From a fresh project folder with no existing kind cluster, run:

@@ -1,4 +1,3 @@
-```bash
 #!/bin/bash
 # Run from the project folder on the EC2 host
 set -euo pipefail
@@ -69,4 +68,3 @@ kubectl exec mysql-2 -n "$NAMESPACE" -c mysql -- sh -c 'mysql -uroot -p"$MYSQL_R
 
 # Display the elapsed deployment time
 echo "Bootstrap completed in $SECONDS seconds."
-```
