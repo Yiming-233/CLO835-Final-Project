@@ -1,0 +1,309 @@
+# Terminal A
+
+# Step 0. Run Bootstrap
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ ./bootstrap.sh
+Bootstrap starting at 0 seconds
+Creating cluster "kind" ...
+ ✓ Ensuring node image (kindest/node:v1.35.8) 🖼️
+ ✓ Preparing nodes 📦 📦 📦
+ ✓ Writing configuration 📜
+ ✓ Starting control-plane 🕹️
+ ✓ Installing CNI 🔌
+ ✓ Installing StorageClass 💾
+ ✓ Joining worker nodes 🚜
+ ✓ Waiting ≤ 3m0s for control-plane = Ready ⏳
+ • Ready after 6s 💚
+Set kubectl context to "kind-kind"
+You can now use your cluster with:
+
+kubectl cluster-info --context kind-kind
+
+Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 🙂
+node/kind-control-plane condition met
+node/kind-worker condition met
+node/kind-worker2 condition met
+NAME                 STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION   CONTAINER-RUNTIME
+kind-control-plane   Ready    control-plane   34s   v1.35.8   172.18.0.3    <none>        Debian GNU/Linux 13 (trixie)   7.0.0-1018-aws   containerd://2.3.4
+kind-worker          Ready    <none>          19s   v1.35.8   172.18.0.4    <none>        Debian GNU/Linux 13 (trixie)   7.0.0-1018-aws   containerd://2.3.4
+kind-worker2         Ready    <none>          19s   v1.35.8   172.18.0.2    <none>        Debian GNU/Linux 13 (trixie)   7.0.0-1018-aws   containerd://2.3.4
+NAME                 PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+standard (default)   rancher.io/local-path   Delete          WaitForFirstConsumer   false                  30s
+namespace/mysql-101753267 created
+secret/mysql-secrets-101753267 created
+namespace/mysql-101753267 unchanged
+configmap/mysql-config created
+service/mysql-h created
+service/mysql-read created
+statefulset.apps/mysql created
+Waiting for 3 pods to be ready...
+Waiting for 2 pods to be ready...
+Waiting for 2 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 3 new pods have been updated...
+NAME          READY   STATUS    RESTARTS   AGE
+pod/mysql-0   1/1     Running   0          91s
+pod/mysql-1   1/1     Running   0          56s
+pod/mysql-2   1/1     Running   0          20s
+
+NAME                                 STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/data-mysql-0   Bound    pvc-efad5054-1080-4983-bd69-fea626b1843c   1Gi        RWO            standard       <unset>                 91s
+persistentvolumeclaim/data-mysql-1   Bound    pvc-2c97445b-65e1-4f03-bf12-d2dfa756c522   1Gi        RWO            standard       <unset>                 56s
+persistentvolumeclaim/data-mysql-2   Bound    pvc-4edcbc02-c0f2-4f0d-8540-de65f854485f   1Gi        RWO            standard       <unset>                 20s
++-----+------------+---------------------+
+| seq | student_id | created_at          |
++-----+------------+---------------------+
+|   1 | 101753267  | 2026-12-02 19:57:58 |
+|   2 | 101753267  | 2026-12-02 19:57:58 |
+|   3 | 101753267  | 2026-12-02 19:57:58 |
+|   4 | 101753267  | 2026-12-02 19:57:58 |
+|   5 | 101753267  | 2026-12-02 19:57:58 |
++-----+------------+---------------------+
+Bootstrap completed in 147 seconds.
+
+
+# Step 1. Verify replication health
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+                  Source_Host: mysql-0.mysql-h
+        Relay_Source_Log_File: mysql-0-bin.000003
+           Replica_IO_Running: Yes
+          Replica_SQL_Running: Yes
+          Exec_Source_Log_Pos: 920
+        Seconds_Behind_Source: 0
+                Last_IO_Error: 
+               Last_SQL_Error: 
+
+# Step 2. Start Writer and check data
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq) FROM clo835.students;"'
+MAX(seq)
+9
+
+# Step 3.1 Recreate the replica and check storage
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl get pod mysql-1 -n mysql-101753267 -o wide
+kubectl get pvc data-mysql-1 -n mysql-101753267
+kubectl delete pod mysql-1 -n mysql-101753267
+NAME      READY   STATUS    RESTARTS   AGE   IP           NODE           NOMINATED NODE   READINESS GATES
+mysql-1   1/1     Running   0          10m   10.244.1.3   kind-worker2   <none>           <none>
+NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+data-mysql-1   Bound    pvc-2c97445b-65e1-4f03-bf12-d2dfa756c522   1Gi        RWO            standard       <unset>                 10m
+pod "mysql-1" deleted from mysql-101753267 namespace
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl wait --for=condition=Ready pod/mysql-1 -n mysql-101753267 --timeout=180s
+kubectl get pod mysql-1 -n mysql-101753267 -o wide
+kubectl get pvc data-mysql-1 -n mysql-101753267
+kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+pod/mysql-1 condition met
+NAME      READY   STATUS    RESTARTS   AGE   IP           NODE           NOMINATED NODE   READINESS GATES
+mysql-1   1/1     Running   0          11s   10.244.1.4   kind-worker2   <none>           <none>
+NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+data-mysql-1   Bound    pvc-2c97445b-65e1-4f03-bf12-d2dfa756c522   1Gi        RWO            standard       <unset>                 10m
+                  Source_Host: mysql-0.mysql-h
+        Relay_Source_Log_File: mysql-0-bin.000003
+           Replica_IO_Running: Yes
+          Replica_SQL_Running: Yes
+          Exec_Source_Log_Pos: 21355
+        Seconds_Behind_Source: 0
+                Last_IO_Error: 
+               Last_SQL_Error: 
+
+
+# Step 3.2 Verify replica catch-up
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+MAX(seq)        COUNT(*)
+140     140
+
+# Step 4.1 Delete the primary Pod
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ ./writer.sh mysql-0 2>&1 | grep -vF 'mysql: [Warning] Using a password on the command line interface can be insecure.'
+Writing to mysql-0. Press Ctrl+C to stop.
+2026-12-02T20:14:04+00:00 pod=mysql-0 seq=141 student=101753267
+2026-12-02T20:14:05+00:00 pod=mysql-0 seq=142 student=101753267
+2026-12-02T20:14:06+00:00 pod=mysql-0 seq=143 student=101753267
+ERROR 2002 (HY000): Can't connect to local MySQL server through socket '/var/run/mysqld/mysqld.sock' (2)
+command terminated with exit code 1
+Write result uncertain. Stop and check the database.
+
+# Step 4.3 Check replica catch-up
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ tail -n 1 writer-ack.log
+kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+2026-12-02T20:14:06+00:00 pod=mysql-0 seq=143 student=101753267
+                  Source_Host: mysql-0.mysql-h
+        Relay_Source_Log_File: mysql-0-bin.000004
+           Replica_IO_Running: Yes
+          Replica_SQL_Running: Yes
+          Exec_Source_Log_Pos: 157
+        Seconds_Behind_Source: 0
+                Last_IO_Error: 
+               Last_SQL_Error: 
+
+# Step 4.4 Promote mysql-1
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "STOP REPLICA;"'
+kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "STOP REPLICA;"'
+
+# Step 4.6 Verify replication
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+                  Source_Host: mysql-1.mysql-h
+        Relay_Source_Log_File: mysql-1-bin.000004
+           Replica_IO_Running: Yes
+          Replica_SQL_Running: Yes
+          Exec_Source_Log_Pos: 25823
+        Seconds_Behind_Source: 0
+                Last_IO_Error: 
+               Last_SQL_Error: 
+
+# Step 5.2 Count rows and verify zero data loss
+
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ cat writer-ack.log
+2026-12-02T20:06:10+00:00 pod=mysql-0 seq=6 student=101753267
+2026-12-02T20:06:11+00:00 pod=mysql-0 seq=7 student=101753267
+2026-12-02T20:06:12+00:00 pod=mysql-0 seq=8 student=101753267
+2026-12-02T20:06:14+00:00 pod=mysql-0 seq=9 student=101753267
+2026-12-02T20:06:15+00:00 pod=mysql-0 seq=10 student=101753267
+2026-12-02T20:06:16+00:00 pod=mysql-0 seq=11 student=101753267
+2026-12-02T20:06:17+00:00 pod=mysql-0 seq=12 student=101753267
+2026-12-02T20:06:18+00:00 pod=mysql-0 seq=13 student=101753267
+2026-12-02T20:06:20+00:00 pod=mysql-0 seq=14 student=101753267
+2026-12-02T20:06:21+00:00 pod=mysql-0 seq=15 student=101753267
+2026-12-02T20:06:22+00:00 pod=mysql-0 seq=16 student=101753267
+2026-12-02T20:06:23+00:00 pod=mysql-0 seq=17 student=101753267
+2026-12-02T20:06:24+00:00 pod=mysql-0 seq=18 student=101753267
+2026-12-02T20:06:25+00:00 pod=mysql-0 seq=19 student=101753267
+2026-12-02T20:06:26+00:00 pod=mysql-0 seq=20 student=101753267
+2026-12-02T20:06:28+00:00 pod=mysql-0 seq=21 student=101753267
+2026-12-02T20:06:29+00:00 pod=mysql-0 seq=22 student=101753267
+2026-12-02T20:06:30+00:00 pod=mysql-0 seq=23 student=101753267
+2026-12-02T20:06:31+00:00 pod=mysql-0 seq=24 student=101753267
+2026-12-02T20:06:32+00:00 pod=mysql-0 seq=25 student=101753267
+2026-12-02T20:06:33+00:00 pod=mysql-0 seq=26 student=101753267
+2026-12-02T20:06:35+00:00 pod=mysql-0 seq=27 student=101753267
+2026-12-02T20:06:36+00:00 pod=mysql-0 seq=28 student=101753267
+2026-12-02T20:06:37+00:00 pod=mysql-0 seq=29 student=101753267
+2026-12-02T20:06:38+00:00 pod=mysql-0 seq=30 student=101753267
+2026-12-02T20:06:39+00:00 pod=mysql-0 seq=31 student=101753267
+2026-12-02T20:06:40+00:00 pod=mysql-0 seq=32 student=101753267
+2026-12-02T20:06:42+00:00 pod=mysql-0 seq=33 student=101753267
+2026-12-02T20:06:43+00:00 pod=mysql-0 seq=34 student=101753267
+2026-12-02T20:06:44+00:00 pod=mysql-0 seq=35 student=101753267
+2026-12-02T20:06:45+00:00 pod=mysql-0 seq=36 student=101753267
+2026-12-02T20:06:46+00:00 pod=mysql-0 seq=37 student=101753267
+2026-12-02T20:06:47+00:00 pod=mysql-0 seq=38 student=101753267
+2026-12-02T20:06:48+00:00 pod=mysql-0 seq=39 student=101753267
+2026-12-02T20:06:50+00:00 pod=mysql-0 seq=40 student=101753267
+2026-12-02T20:06:51+00:00 pod=mysql-0 seq=41 student=101753267
+2026-12-02T20:06:52+00:00 pod=mysql-0 seq=42 student=101753267
+2026-12-02T20:06:53+00:00 pod=mysql-0 seq=43 student=101753267
+2026-12-02T20:06:54+00:00 pod=mysql-0 seq=44 student=101753267
+2026-12-02T20:06:56+00:00 pod=mysql-0 seq=45 student=101753267
+2026-12-02T20:06:57+00:00 pod=mysql-0 seq=46 student=101753267
+2026-12-02T20:06:58+00:00 pod=mysql-0 seq=47 student=101753267
+2026-12-02T20:06:59+00:00 pod=mysql-0 seq=48 student=101753267
+2026-12-02T20:07:00+00:00 pod=mysql-0 seq=49 student=101753267
+2026-12-02T20:07:01+00:00 pod=mysql-0 seq=50 student=101753267
+2026-12-02T20:07:02+00:00 pod=mysql-0 seq=51 student=101753267
+2026-12-02T20:07:04+00:00 pod=mysql-0 seq=52 student=101753267
+2026-12-02T20:07:05+00:00 pod=mysql-0 seq=53 student=101753267
+2026-12-02T20:07:06+00:00 pod=mysql-0 seq=54 student=101753267
+2026-12-02T20:07:07+00:00 pod=mysql-0 seq=55 student=101753267
+2026-12-02T20:07:08+00:00 pod=mysql-0 seq=56 student=101753267
+2026-12-02T20:07:09+00:00 pod=mysql-0 seq=57 student=101753267
+2026-12-02T20:07:11+00:00 pod=mysql-0 seq=58 student=101753267
+2026-12-02T20:07:12+00:00 pod=mysql-0 seq=59 student=101753267
+2026-12-02T20:07:13+00:00 pod=mysql-0 seq=60 student=101753267
+2026-12-02T20:07:14+00:00 pod=mysql-0 seq=61 student=101753267
+2026-12-02T20:07:15+00:00 pod=mysql-0 seq=62 student=101753267
+2026-12-02T20:07:16+00:00 pod=mysql-0 seq=63 student=101753267
+2026-12-02T20:07:18+00:00 pod=mysql-0 seq=64 student=101753267
+2026-12-02T20:07:19+00:00 pod=mysql-0 seq=65 student=101753267
+2026-12-02T20:07:20+00:00 pod=mysql-0 seq=66 student=101753267
+2026-12-02T20:07:21+00:00 pod=mysql-0 seq=67 student=101753267
+2026-12-02T20:07:22+00:00 pod=mysql-0 seq=68 student=101753267
+2026-12-02T20:07:23+00:00 pod=mysql-0 seq=69 student=101753267
+2026-12-02T20:07:25+00:00 pod=mysql-0 seq=70 student=101753267
+2026-12-02T20:07:26+00:00 pod=mysql-0 seq=71 student=101753267
+2026-12-02T20:07:27+00:00 pod=mysql-0 seq=72 student=101753267
+2026-12-02T20:07:28+00:00 pod=mysql-0 seq=73 student=101753267
+2026-12-02T20:07:29+00:00 pod=mysql-0 seq=74 student=101753267
+2026-12-02T20:07:31+00:00 pod=mysql-0 seq=75 student=101753267
+2026-12-02T20:07:32+00:00 pod=mysql-0 seq=76 student=101753267
+2026-12-02T20:07:33+00:00 pod=mysql-0 seq=77 student=101753267
+2026-12-02T20:07:34+00:00 pod=mysql-0 seq=78 student=101753267
+2026-12-02T20:07:35+00:00 pod=mysql-0 seq=79 student=101753267
+2026-12-02T20:07:36+00:00 pod=mysql-0 seq=80 student=101753267
+2026-12-02T20:07:38+00:00 pod=mysql-0 seq=81 student=101753267
+2026-12-02T20:07:39+00:00 pod=mysql-0 seq=82 student=101753267
+2026-12-02T20:07:40+00:00 pod=mysql-0 seq=83 student=101753267
+2026-12-02T20:07:41+00:00 pod=mysql-0 seq=84 student=101753267
+2026-12-02T20:07:42+00:00 pod=mysql-0 seq=85 student=101753267
+2026-12-02T20:07:43+00:00 pod=mysql-0 seq=86 student=101753267
+2026-12-02T20:07:45+00:00 pod=mysql-0 seq=87 student=101753267
+2026-12-02T20:07:46+00:00 pod=mysql-0 seq=88 student=101753267
+2026-12-02T20:07:47+00:00 pod=mysql-0 seq=89 student=101753267
+2026-12-02T20:07:48+00:00 pod=mysql-0 seq=90 student=101753267
+2026-12-02T20:07:49+00:00 pod=mysql-0 seq=91 student=101753267
+2026-12-02T20:07:50+00:00 pod=mysql-0 seq=92 student=101753267
+2026-12-02T20:07:51+00:00 pod=mysql-0 seq=93 student=101753267
+2026-12-02T20:07:53+00:00 pod=mysql-0 seq=94 student=101753267
+2026-12-02T20:07:54+00:00 pod=mysql-0 seq=95 student=101753267
+2026-12-02T20:07:55+00:00 pod=mysql-0 seq=96 student=101753267
+2026-12-02T20:07:56+00:00 pod=mysql-0 seq=97 student=101753267
+2026-12-02T20:07:57+00:00 pod=mysql-0 seq=98 student=101753267
+2026-12-02T20:07:58+00:00 pod=mysql-0 seq=99 student=101753267
+2026-12-02T20:08:00+00:00 pod=mysql-0 seq=100 student=101753267
+2026-12-02T20:08:01+00:00 pod=mysql-0 seq=101 student=101753267
+2026-12-02T20:08:02+00:00 pod=mysql-0 seq=102 student=101753267
+2026-12-02T20:08:03+00:00 pod=mysql-0 seq=103 student=101753267
+2026-12-02T20:08:04+00:00 pod=mysql-0 seq=104 student=101753267
+2026-12-02T20:08:05+00:00 pod=mysql-0 seq=105 student=101753267
+2026-12-02T20:08:06+00:00 pod=mysql-0 seq=106 student=101753267
+2026-12-02T20:08:08+00:00 pod=mysql-0 seq=107 student=101753267
+2026-12-02T20:08:09+00:00 pod=mysql-0 seq=108 student=101753267
+2026-12-02T20:08:10+00:00 pod=mysql-0 seq=109 student=101753267
+2026-12-02T20:08:11+00:00 pod=mysql-0 seq=110 student=101753267
+2026-12-02T20:08:12+00:00 pod=mysql-0 seq=111 student=101753267
+2026-12-02T20:08:13+00:00 pod=mysql-0 seq=112 student=101753267
+2026-12-02T20:08:15+00:00 pod=mysql-0 seq=113 student=101753267
+2026-12-02T20:08:16+00:00 pod=mysql-0 seq=114 student=101753267
+2026-12-02T20:08:17+00:00 pod=mysql-0 seq=115 student=101753267
+2026-12-02T20:08:18+00:00 pod=mysql-0 seq=116 student=101753267
+2026-12-02T20:08:19+00:00 pod=mysql-0 seq=117 student=101753267
+2026-12-02T20:08:20+00:00 pod=mysql-0 seq=118 student=101753267
+2026-12-02T20:08:22+00:00 pod=mysql-0 seq=119 student=101753267
+2026-12-02T20:08:23+00:00 pod=mysql-0 seq=120 student=101753267
+2026-12-02T20:08:24+00:00 pod=mysql-0 seq=121 student=101753267
+2026-12-02T20:08:25+00:00 pod=mysql-0 seq=122 student=101753267
+2026-12-02T20:08:26+00:00 pod=mysql-0 seq=123 student=101753267
+2026-12-02T20:08:27+00:00 pod=mysql-0 seq=124 student=101753267
+2026-12-02T20:08:29+00:00 pod=mysql-0 seq=125 student=101753267
+2026-12-02T20:08:30+00:00 pod=mysql-0 seq=126 student=101753267
+2026-12-02T20:08:31+00:00 pod=mysql-0 seq=127 student=101753267
+2026-12-02T20:08:32+00:00 pod=mysql-0 seq=128 student=101753267
+2026-12-02T20:08:33+00:00 pod=mysql-0 seq=129 student=101753267
+2026-12-02T20:08:34+00:00 pod=mysql-0 seq=130 student=101753267
+2026-12-02T20:08:36+00:00 pod=mysql-0 seq=131 student=101753267
+2026-12-02T20:08:37+00:00 pod=mysql-0 seq=132 student=101753267
+2026-12-02T20:08:38+00:00 pod=mysql-0 seq=133 student=101753267
+2026-12-02T20:08:39+00:00 pod=mysql-0 seq=134 student=101753267
+2026-12-02T20:08:40+00:00 pod=mysql-0 seq=135 student=101753267
+2026-12-02T20:08:41+00:00 pod=mysql-0 seq=136 student=101753267
+2026-12-02T20:08:42+00:00 pod=mysql-0 seq=137 student=101753267
+2026-12-02T20:08:44+00:00 pod=mysql-0 seq=138 student=101753267
+2026-12-02T20:08:45+00:00 pod=mysql-0 seq=139 student=101753267
+2026-12-02T20:08:46+00:00 pod=mysql-0 seq=140 student=101753267
+2026-12-02T20:14:04+00:00 pod=mysql-0 seq=141 student=101753267
+2026-12-02T20:14:05+00:00 pod=mysql-0 seq=142 student=101753267
+2026-12-02T20:14:06+00:00 pod=mysql-0 seq=143 student=101753267
+2026-12-02T20:21:28+00:00 pod=mysql-1 seq=144 student=101753267
+2026-12-02T20:21:29+00:00 pod=mysql-1 seq=145 student=101753267
+2026-12-02T20:21:30+00:00 pod=mysql-1 seq=146 student=101753267
+2026-12-02T20:21:31+00:00 pod=mysql-1 seq=147 student=101753267
+2026-12-02T20:21:33+00:00 pod=mysql-1 seq=148 student=101753267
+2026-12-02T20:21:34+00:00 pod=mysql-1 seq=149 student=101753267
+2026-12-02T20:21:35+00:00 pod=mysql-1 seq=150 student=101753267
+ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ 

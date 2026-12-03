@@ -37,7 +37,6 @@ Download the repository and verify its commit:
 ```bash
 git clone https://github.com/Yiming-233/CLO835-Final-Project.git
 cd CLO835-Final-Project
-git log -1 
 ```
 
 From a fresh project folder with no existing kind cluster, run:
@@ -45,6 +44,12 @@ From a fresh project folder with no existing kind cluster, run:
 ```bash
 ./bootstrap.sh
 ```
+
+Show the five seed rows on mysql-0: 
+```bash
+kubectl exec mysql-2 -n "$NAMESPACE" -c mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --table -e "SELECT seq, student_id, created_at FROM clo835.students ORDER BY seq;"'
+```
+
 
 **Terminal B**
 
