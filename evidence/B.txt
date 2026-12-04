@@ -1,9 +1,16 @@
-# Terminal B
-
-
-# Step 1. Verify replication health
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --table -e "SELECT seq, student_id, created_at FROM clo835.students WHERE seq BETWEEN 1 AND 5 ORDER BY seq;"'
+mysql: [Warning] Using a password on the command line interface can be insecure.
++-----+------------+---------------------+
+| seq | student_id | created_at          |
++-----+------------+---------------------+
+|   1 | 101753267  | 2026-12-04 21:12:54 |
+|   2 | 101753267  | 2026-12-04 21:12:54 |
+|   3 | 101753267  | 2026-12-04 21:12:54 |
+|   4 | 101753267  | 2026-12-04 21:12:54 |
+|   5 | 101753267  | 2026-12-04 21:12:54 |
++-----+------------+---------------------+
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+mysql: [Warning] Using a password on the command line interface can be insecure.
                   Source_Host: mysql-0.mysql-h
         Relay_Source_Log_File: mysql-0-bin.000003
            Replica_IO_Running: Yes
@@ -12,32 +19,57 @@ ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-2 -n mysql-101
         Seconds_Behind_Source: 0
                 Last_IO_Error: 
                Last_SQL_Error: 
-
-# Step 3.2 Verify replica catch-up
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+mysql: [Warning] Using a password on the command line interface can be insecure.
 MAX(seq)        COUNT(*)
-140     140
-
-# Step 4.1 Delete the primary Pod
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ FAILOVER_START=$SECONDS
+14      14
+mysql: [Warning] Using a password on the command line interface can be insecure.
+MAX(seq)        COUNT(*)
+14      14
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl get pod mysql-1 -n mysql-101753267 -o wide
+kubectl get pvc data-mysql-1 -n mysql-101753267
+kubectl delete pod mysql-1 -n mysql-101753267
+NAME      READY   STATUS    RESTARTS   AGE     IP           NODE          NOMINATED NODE   READINESS GATES
+mysql-1   1/1     Running   0          9m23s   10.244.1.3   kind-worker   <none>           <none>
+NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+data-mysql-1   Bound    pvc-8a9cddf2-735c-4679-9b77-7b1dbfe8a01b   1Gi        RWO            standard       <unset>                 9m23s
+pod "mysql-1" deleted from mysql-101753267 namespace
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl wait --for=condition=Ready pod/mysql-1 -n mysql-101753267 --timeout=180s
+kubectl get pod mysql-1 -n mysql-101753267 -o wide
+kubectl get pvc data-mysql-1 -n mysql-101753267
+kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+pod/mysql-1 condition met
+NAME      READY   STATUS    RESTARTS   AGE   IP           NODE          NOMINATED NODE   READINESS GATES
+mysql-1   1/1     Running   0          7s    10.244.1.4   kind-worker   <none>           <none>
+NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+data-mysql-1   Bound    pvc-8a9cddf2-735c-4679-9b77-7b1dbfe8a01b   1Gi        RWO            standard       <unset>                 9m33s
+mysql: [Warning] Using a password on the command line interface can be insecure.
+                  Source_Host: mysql-0.mysql-h
+        Relay_Source_Log_File: mysql-0-bin.000003
+           Replica_IO_Running: Yes
+          Replica_SQL_Running: Yes
+          Exec_Source_Log_Pos: 9155
+        Seconds_Behind_Source: 0
+                Last_IO_Error: 
+               Last_SQL_Error: 
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+mysql: [Warning] Using a password on the command line interface can be insecure.
+MAX(seq)        COUNT(*)
+37      37
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ FAILOVER_START=$SECONDS
 kubectl delete pod mysql-0 -n mysql-101753267
 pod "mysql-0" deleted from mysql-101753267 namespace
-
-# Step 4.2 Recover and fence the old primary
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl wait --for=condition=Ready pod/mysql-0 -n mysql-101753267 --timeout=180s
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl wait --for=condition=Ready pod/mysql-0 -n mysql-101753267 --timeout=180s
 kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SET PERSIST super_read_only=ON; SELECT @@read_only, @@super_read_only; SHOW MASTER STATUS;"'
 pod/mysql-0 condition met
+mysql: [Warning] Using a password on the command line interface can be insecure.
 @@read_only     @@super_read_only
 1       1
 File    Position        Binlog_Do_DB    Binlog_Ignore_DB        Executed_Gtid_Set
 mysql-0-bin.000004      157
-
-# Step 4.3 Check replica catch-up
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+mysql: [Warning] Using a password on the command line interface can be insecure.
                   Source_Host: mysql-0.mysql-h
         Relay_Source_Log_File: mysql-0-bin.000004
            Replica_IO_Running: Yes
@@ -46,22 +78,24 @@ ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-2 -n mysql-101
         Seconds_Behind_Source: 0
                 Last_IO_Error: 
                Last_SQL_Error: 
-
-# Step 4.4 Promote mysql-1
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "RESET REPLICA ALL; SET PERSIST super_read_only=OFF; SET PERSIST read_only=OFF; SELECT @@read_only, @@super_read_only; SHOW MASTER STATUS;"'
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "RESET REPLICA ALL; SET PERSIST super_read_only=OFF; SET PERSIST read_only=OFF; SELECT @@read_only, @@super_read_only; SHOW MASTER STATUS;"'
+kubectl label pod mysql-1 -n mysql-101753267 role=primary --overwrite
+kubectl get pods -n mysql-101753267 -L role
+mysql: [Warning] Using a password on the command line interface can be insecure.
 @@read_only     @@super_read_only
 0       0
 File    Position        Binlog_Do_DB    Binlog_Ignore_DB        Executed_Gtid_Set
-mysql-1-bin.000004      25823
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ read -p "New primary File: " LOG_FILE
+mysql-1-bin.000004      6104
+pod/mysql-1 labeled
+NAME      READY   STATUS    RESTARTS   AGE     ROLE
+mysql-0   1/1     Running   0          8m40s   replica
+mysql-1   1/1     Running   0          11m     primary
+mysql-2   1/1     Running   0          20m     replica
+ubuntu@ip-172-31-2-62:~/CLO835-Final-Project$ read -p "New primary File: " LOG_FILE
 read -p "New primary Position: " LOG_POS
 New primary File: mysql-1-bin.000004
-New primary Position: 25823
-
-# Step 4.5 Repoint the replicas
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ for pod in mysql-0 mysql-2; do
+New primary Position: 6104
+ubuntu@ip-172-31-2-62:~$ for pod in mysql-0 mysql-2; do
   kubectl exec -i "$pod" -n mysql-101753267 -c mysql -- env LOG_FILE="$LOG_FILE" LOG_POS="$LOG_POS" bash <<'BASH'
 mysql -uroot -p"$MYSQL_ROOT_PASSWORD" <<SQL
 CHANGE REPLICATION SOURCE TO
@@ -76,27 +110,25 @@ START REPLICA;
 SQL
 BASH
 done
-
-# Step 4.6 Verify replication
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ubuntu@ip-172-31-2-62:~$ kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
+mysql: [Warning] Using a password on the command line interface can be insecure.
                   Source_Host: mysql-1.mysql-h
         Relay_Source_Log_File: mysql-1-bin.000004
            Replica_IO_Running: Yes
           Replica_SQL_Running: Yes
-          Exec_Source_Log_Pos: 25823
+          Exec_Source_Log_Pos: 6104
         Seconds_Behind_Source: 0
                 Last_IO_Error: 
                Last_SQL_Error: 
-
-# Step 5.1 Resume writes on the new primary
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ echo "Failover confirmed in $((SECONDS - FAILOVER_START)) seconds"
-Failover confirmed in 455 seconds
-
-# Step 5.2 Count rows and verify zero data loss
-
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --table -e "SELECT seq, student_id FROM clo835.students ORDER BY seq; SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+ubuntu@ip-172-31-2-62:~$ echo "Failover confirmed in $((SECONDS - FAILOVER_START)) seconds"
+Failover confirmed in 320 seconds
+ubuntu@ip-172-31-2-62:~$ echo "Failover confirmed in $((SECONDS - FAILOVER_START)) seconds"
+Failover confirmed in 320 seconds
+ubuntu@ip-172-31-2-62:~$ kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --table -e "SELECT seq, student_id FROM clo835.students ORDER BY seq; SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+mysql: [Warning] Using a password on the command line interface can be insecure.
 +-----+------------+
 | seq | student_id |
 +-----+------------+
@@ -149,111 +181,12 @@ ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ kubectl exec mysql-1 -n mysql-101
 |  47 | 101753267  |
 |  48 | 101753267  |
 |  49 | 101753267  |
-|  50 | 101753267  |
-|  51 | 101753267  |
-|  52 | 101753267  |
-|  53 | 101753267  |
-|  54 | 101753267  |
-|  55 | 101753267  |
-|  56 | 101753267  |
-|  57 | 101753267  |
-|  58 | 101753267  |
-|  59 | 101753267  |
-|  60 | 101753267  |
-|  61 | 101753267  |
-|  62 | 101753267  |
-|  63 | 101753267  |
-|  64 | 101753267  |
-|  65 | 101753267  |
-|  66 | 101753267  |
-|  67 | 101753267  |
-|  68 | 101753267  |
-|  69 | 101753267  |
-|  70 | 101753267  |
-|  71 | 101753267  |
-|  72 | 101753267  |
-|  73 | 101753267  |
-|  74 | 101753267  |
-|  75 | 101753267  |
-|  76 | 101753267  |
-|  77 | 101753267  |
-|  78 | 101753267  |
-|  79 | 101753267  |
-|  80 | 101753267  |
-|  81 | 101753267  |
-|  82 | 101753267  |
-|  83 | 101753267  |
-|  84 | 101753267  |
-|  85 | 101753267  |
-|  86 | 101753267  |
-|  87 | 101753267  |
-|  88 | 101753267  |
-|  89 | 101753267  |
-|  90 | 101753267  |
-|  91 | 101753267  |
-|  92 | 101753267  |
-|  93 | 101753267  |
-|  94 | 101753267  |
-|  95 | 101753267  |
-|  96 | 101753267  |
-|  97 | 101753267  |
-|  98 | 101753267  |
-|  99 | 101753267  |
-| 100 | 101753267  |
-| 101 | 101753267  |
-| 102 | 101753267  |
-| 103 | 101753267  |
-| 104 | 101753267  |
-| 105 | 101753267  |
-| 106 | 101753267  |
-| 107 | 101753267  |
-| 108 | 101753267  |
-| 109 | 101753267  |
-| 110 | 101753267  |
-| 111 | 101753267  |
-| 112 | 101753267  |
-| 113 | 101753267  |
-| 114 | 101753267  |
-| 115 | 101753267  |
-| 116 | 101753267  |
-| 117 | 101753267  |
-| 118 | 101753267  |
-| 119 | 101753267  |
-| 120 | 101753267  |
-| 121 | 101753267  |
-| 122 | 101753267  |
-| 123 | 101753267  |
-| 124 | 101753267  |
-| 125 | 101753267  |
-| 126 | 101753267  |
-| 127 | 101753267  |
-| 128 | 101753267  |
-| 129 | 101753267  |
-| 130 | 101753267  |
-| 131 | 101753267  |
-| 132 | 101753267  |
-| 133 | 101753267  |
-| 134 | 101753267  |
-| 135 | 101753267  |
-| 136 | 101753267  |
-| 137 | 101753267  |
-| 138 | 101753267  |
-| 139 | 101753267  |
-| 140 | 101753267  |
-| 141 | 101753267  |
-| 142 | 101753267  |
-| 143 | 101753267  |
-| 144 | 101753267  |
-| 145 | 101753267  |
-| 146 | 101753267  |
-| 147 | 101753267  |
-| 148 | 101753267  |
-| 149 | 101753267  |
-| 150 | 101753267  |
 +-----+------------+
 +----------+----------+
 | MAX(seq) | COUNT(*) |
 +----------+----------+
-|      150 |      150 |
+|       49 |       49 |
 +----------+----------+
-ubuntu@ip-172-31-7-108:~/CLO835-Final-Project$ 
+mysql: [Warning] Using a password on the command line interface can be insecure.
+MAX(seq)        COUNT(*)
+49      49
