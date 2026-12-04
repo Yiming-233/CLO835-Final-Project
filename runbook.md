@@ -88,10 +88,11 @@ Writer selects the Pod labelled role=primary when it starts.
 
 **Terminal B**
 
-Read the last committed sequence number from any MySQL Pod:
+Check the latest sequence number and row count on the primary and a replica:
 
 ```bash
-kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq) FROM clo835.students;"'
+kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+kubectl exec mysql-2 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
 ```
 **Expected output:**
 
@@ -102,6 +103,9 @@ Click here for [sample](evidence/02-writer.png).
 
 ## 3. Replica failure
 ### 3.1 Recreate the replica and check storage
+
+If mysql-2 is the victim, replace mysql-1 and data-mysql-1 with mysql-2 and data-mysql-2 throughout section 3.
+
 **Terminal A**
 
 Writer remains running.
@@ -253,6 +257,7 @@ Remove mysql-1's old replication configuration and enable writes:
 ```bash
 kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "RESET REPLICA ALL; SET PERSIST super_read_only=OFF; SET PERSIST read_only=OFF; SELECT @@read_only, @@super_read_only; SHOW MASTER STATUS;"'
 kubectl label pod mysql-1 -n mysql-101753267 role=primary --overwrite
+kubectl get pods -n mysql-101753267 -L role
 ```
 
 Enter the new primary's File and Position from this output:
@@ -266,6 +271,7 @@ read -p "New primary Position: " LOG_POS
 
 - `read_only` and `super_read_only` are both `0` (disabled)
 - The new primary's File and Position are displayed
+- mysql-1 has role=primary; mysql-0 and mysql-2 have role=replica
 
 Click here for [sample](evidence/04-4-promotion.png).
 
@@ -373,16 +379,18 @@ cat writer-ack.log
 
 **Terminal B**
 
-Display the new primary's rows, maximum sequence number and row count:
+Display the new primary’s rows and summary, then check the recovered old primary’s summary:
 
 ```bash
 kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --table -e "SELECT seq, student_id FROM clo835.students ORDER BY seq; SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
 ```
 **Expected output:**
 
 - Every acknowledged sequence number and student ID exists on mysql-1
 - MAX(seq) is at least the last acknowledged sequence number
 - The row count includes the five seed rows and all acknowledged writes
+- mysql-0 catches up and shows the same MAX(seq) and COUNT(*) as mysql-1
 
 Click here for [sample](evidence/05-2-data-verification.png).
 

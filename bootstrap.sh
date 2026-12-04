@@ -42,7 +42,7 @@ kubectl rollout status statefulset/mysql -n "$NAMESPACE" --timeout=300s
 # Label mysql-0 as the initial primary
 kubectl label pod mysql-0 -n "$NAMESPACE" role=primary --overwrite
 # Show the Pods and storage
-kubectl get pods,pvc -n "$NAMESPACE"
+kubectl get pods,pvc -n "$NAMESPACE" -L role
 
 # Create the table and insert five student-ID rows
 kubectl exec -i mysql-0 -n "$NAMESPACE" -c mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' <<SQL

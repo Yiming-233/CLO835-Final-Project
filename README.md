@@ -31,6 +31,7 @@ terraform apply
 ```
 
 EC2 instances created using this repository automatically install the required tools through `master-init.sh.tftpl`. Otherwise, install the EC2 tools listed above manually.
+Wait for cloud-init to finish before deployment. Reconnect SSH if Docker group permissions have not taken effect.
 
 Follow the [runbook](runbook.md) for bootstrap deployment, health checks, Writer commands, recovery and rebuilding.
 
@@ -38,7 +39,7 @@ Follow the [runbook](runbook.md) for bootstrap deployment, health checks, Writer
 
 ```text
 manifests/
-  01-namespace.yaml          Project namespace
+  01-namespace.yaml         Project namespace
   03-configmap.yaml         MySQL settings and initialization/replication scripts
   04-headless-service.yaml  Stable Pod DNS names
   05-read-service.yaml      Shared read endpoint
