@@ -16,6 +16,7 @@ spec:
       labels:
         app: mysql
         app.kubernetes.io/name: mysql
+        role: replica
     spec:
       # Prepare configuration and the initial dump before regular containers start
       initContainers:
@@ -32,7 +33,7 @@ spec:
           echo "[mysqld]" > /mnt/conf.d/server-id.cnf
           echo "server-id=$((100 + $ordinal))" >> /mnt/conf.d/server-id.cnf
 
-          # Create the file required by the MySQL container's mount
+          # Prepare an empty snapshot file
           touch /clone/clone.sql
 
           # Select the initial configuration and clone only replicas
@@ -62,7 +63,7 @@ spec:
           # Read configuration files and scripts from the ConfigMap
           mountPath: /mnt/config-map
 
-      # Run the database and the replication setup helper
+      # Run MySQL with replication setup through postStart
       containers:
       - name: mysql
         image: mysql:8.0
@@ -99,7 +100,7 @@ spec:
           # Read configuration files and scripts from the ConfigMap
           mountPath: /mnt/config-map
         - name: config-map
-          # Run the user setup script during first initialization
+          # Expose configuration and script entries from mysql-config
           mountPath: /docker-entrypoint-initdb.d/00-init-users.sh
           subPath: 00-init-users.sh
         # Check TCP queries to see if database up and running

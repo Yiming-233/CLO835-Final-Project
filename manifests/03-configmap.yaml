@@ -16,7 +16,7 @@ data:
     log-bin
     read-only
 
-  # Run before clone.sql when MySQL initializes an empty data directory
+ # Create clo835 and the local repl account during first MySQL initialization
   00-init-users.sh: |
     #!/bin/bash
     set -e
@@ -28,7 +28,7 @@ data:
     GRANT SELECT, SHOW VIEW, TRIGGER ON clo835.* TO 'repl'@'%';
     SQL
 
-  # Create initial snapshot for mysql-0
+  # Export mysql-0's initial snapshot for a new replica
   clone.sh: |
     #!/bin/bash
     set -eu
@@ -60,7 +60,7 @@ data:
     #!/bin/bash
     set -eu
 
-    # Skip the initial primary or an already configured replica
+    # Skip replication setup on the initial primary
     if [[ $HOSTNAME == mysql-0 ]]; then
       exit 0
     fi

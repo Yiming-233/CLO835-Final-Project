@@ -37,8 +37,11 @@ kubectl create secret generic "$SECRET_NAME" \
 # Apply the ConfigMap, Services and StatefulSet
 kubectl apply -f manifests/
 
-# Wait for MySQL initialization, then show the Pods and storage
+# Wait for MySQL initialization
 kubectl rollout status statefulset/mysql -n "$NAMESPACE" --timeout=300s
+# Label mysql-0 as the initial primary
+kubectl label pod mysql-0 -n "$NAMESPACE" role=primary --overwrite
+# Show the Pods and storage
 kubectl get pods,pvc -n "$NAMESPACE"
 
 # Create the table and insert five student-ID rows

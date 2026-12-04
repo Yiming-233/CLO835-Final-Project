@@ -5,8 +5,8 @@ set -euo pipefail
 STUDENT_ID="101753267"
 NAMESPACE="mysql-${STUDENT_ID}"
 
-# Usage: ./writer.sh mysql-0, or mysql-1 after promotion
-PRIMARY_POD="$1"
+# Find the current primary by label
+PRIMARY_POD=$(kubectl get pods -n "$NAMESPACE" -l role=primary -o jsonpath='{.items[0].metadata.name}')
 
 echo "Writing to $PRIMARY_POD. Press Ctrl+C to stop."
 
