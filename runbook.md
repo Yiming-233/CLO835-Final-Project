@@ -260,13 +260,6 @@ kubectl label pod mysql-1 -n mysql-101753267 role=primary --overwrite
 kubectl get pods -n mysql-101753267 -L role
 ```
 
-Enter the new primary's File and Position from this output:
-
-```bash
-read -p "New primary File: " LOG_FILE
-read -p "New primary Position: " LOG_POS
-```
-
 **Expected output:**
 
 - `read_only` and `super_read_only` are both `0` (disabled)
@@ -282,6 +275,12 @@ Click here for [sample](evidence/04-4-promotion.png).
 Writer remains stopped.
 
 **Terminal B**
+Enter the new primary's File and Position shown in Step 4.4, using this same terminal:
+
+```bash
+read -p "New primary File: " LOG_FILE
+read -p "New primary Position: " LOG_POS
+```
 
 Use a loop to point mysql-0 and mysql-2 to mysql-1:
 
@@ -382,7 +381,7 @@ cat writer-ack.log
 Display the new primary’s rows and summary, then check the recovered old primary’s summary:
 
 ```bash
-kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --table -e "SELECT seq, student_id FROM clo835.students ORDER BY seq; SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
+kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
 kubectl exec mysql-0 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT MAX(seq), COUNT(*) FROM clo835.students;"'
 ```
 **Expected output:**
