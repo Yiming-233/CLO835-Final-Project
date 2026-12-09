@@ -218,10 +218,9 @@ Click here for [sample](evidence/04-2-old-primary.png).
 
 **Terminal A**
 
-Keep Writer stopped, read the last acknowledged write and check mysql-1:
+Keep Writer stopped and check mysql-1:
 
 ```bash
-tail -n 1 writer-ack.log
 kubectl exec mysql-1 -n mysql-101753267 -c mysql -- sh -c 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"' | grep -E 'Source_Host:|Relay_Source_Log_File:|Exec_Source_Log_Pos:|Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Error:|Last_SQL_Error:'
 ```
 
